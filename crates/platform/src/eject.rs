@@ -53,12 +53,16 @@ fn label(letter: char) -> String {
 
 /// Every drive that can be let go: removable media, optical, hotplug disks.
 pub fn drives() -> Vec<Drive> {
+    // GetDriveTypeW kinds; the windows crate does not export the names.
+    const REMOVABLE: u32 = 2;
+    const FIXED: u32 = 3;
+    const CDROM: u32 = 5;
     let mask = unsafe { GetLogicalDrives() };
     ('A'..='Z')
         .filter(|l| mask & (1 << (*l as u32 - 'A' as u32)) != 0)
         .filter(|l| {
             let kind = unsafe { GetDriveTypeW(&HSTRING::from(format!("{l}:\\"))) };
-            kind == DRIVE_REMOVABLE || kind == DRIVE_CDROM || (kind == DRIVE_FIXED && hotplug(*l))
+            kind == REMOVABLE || kind == CDROM || (kind == FIXED && hotplug(*l))
         })
         .map(|letter| Drive { label: label(letter), letter })
         .collect()
