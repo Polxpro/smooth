@@ -57,7 +57,7 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
 pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         What::Home | What::Music | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
-        What::Quick(Quick::Hidden) => Some(Island::Tray),
+        What::Quick(Quick::Hidden | Quick::Eject) => Some(Island::Tray),
         What::Quick(_) => Some(Island::Status),
         What::Weather => Some(Island::Weather),
         _ => None,

@@ -11,7 +11,7 @@ use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{quickadd, Rect};
-use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, eject, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::RECT;
 
@@ -336,6 +336,14 @@ impl App {
                 self.tray_icon(i, at, if again { tray::Click::Double } else { tray::Click::Left });
             }
             Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
+            Act::Eject(letter) => {
+                self.close(true);
+                if eject::eject(letter) {
+                    self.say(tr("Safe to remove"), &format!("{letter}:"));
+                } else {
+                    self.say(tr("Still in use"), &format!("{letter}:"));
+                }
+            }
 
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);
@@ -490,6 +498,15 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
+        // Explorer's eject icon opens its list at a crawl; ours is instant.
+        // The tooltip is the only name it gives us, in the user's language.
+        if let Some(t) = self.st.tray.get(i) {
+            let tip = t.tip.to_lowercase();
+            if ["safely remove", "expulsar", "extraer", "quitar hardware", "retirar"].iter().any(|w| tip.contains(w)) {
+                self.open(What::Quick(Quick::Eject), Some(at.monitor), None);
+                return;
+            }
+        }
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);

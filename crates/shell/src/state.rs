@@ -60,6 +60,8 @@ pub enum Quick {
     Main,
     /// The hidden tray icons, behind the chevron like in Windows.
     Hidden,
+    /// Removable drives, to let go without Explorer.
+    Eject,
     Tray,
     Wifi,
     Bluetooth,
@@ -226,6 +228,7 @@ pub enum Act {
     Plan(u128),
     Tray(usize),
     TrayMenu(usize),
+    Eject(char),
     Wallpaper(String),
     ScreenDay(i64),
     Url(String),
@@ -410,6 +413,7 @@ pub struct State {
     /// The app whose volume the pill is showing instead of the master volume: name and program path.
     pub volume_app: Option<(String, String)>,
     pub tray: Vec<os::tray::Icon>,
+    pub drives: Vec<os::eject::Drive>,
 
     pub weather: Option<Weather>,
     pub towns: Vec<Town>,
@@ -498,6 +502,7 @@ impl State {
             volume_until: None,
             volume_app: None,
             tray: vec![],
+            drives: vec![],
             weather: None,
             towns: vec![],
             events: vec![],

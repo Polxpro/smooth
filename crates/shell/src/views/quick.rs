@@ -66,8 +66,9 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Hidden => {
             let n = hidden(st).len().max(1);
-            PAD * 2.0 + 36.0 + 12.0 + n.div_ceil(HIDDEN_COLS) as f32 * 52.0 + 8.0 + 36.0
+            PAD * 2.0 + 36.0 + 12.0 + n.div_ceil(HIDDEN_COLS) as f32 * 52.0 + 8.0 + 36.0 + 8.0 + 36.0
         }
+        Quick::Eject => PAD * 2.0 + 48.0 + st.drives.len().max(1) as f32 * 52.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
@@ -105,6 +106,21 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             }
             a.cut_top(8.0);
             ui.button(a.cut_top(36.0), Some(g::PIN), tr("Pin icons"), Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
+            a.cut_top(8.0);
+            ui.button(a.cut_top(36.0), Some(g::EJECT), tr("Eject device"), Kind::Normal, Act::Open(What::Quick(Quick::Eject)));
+        }
+        Quick::Eject => {
+            let mut a = a;
+            let mut h = a.cut_top(36.0);
+            a.cut_top(12.0);
+            ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Quick(Quick::Hidden)));
+            h.cut_left(8.0);
+            ui.text(tr("Eject device"), h, 15.0, 600, ui.c.text);
+            if ui.st.drives.is_empty() {
+                ui.center(tr("No removable drives"), a.cut_top(52.0), 13.0, 400, ui.c.dim);
+            } else {
+                ui.out.body = Some((a, ui.st.drives.len() as f32 * 52.0));
+            }
         }
         Quick::Wifi => wifi(ui, a),
         Quick::Bluetooth => bluetooth(ui, a),
@@ -380,6 +396,19 @@ pub fn body(ui: &mut Ui, q: Quick) {
     let mut a = ui.p.area();
     match q {
         Quick::Hidden => {}
+        Quick::Eject => {
+            for d in &st.drives {
+                let r = a.cut_top(52.0).inset(0.0, 3.0);
+                let name = if d.label.is_empty() { format!("{}:", d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
+                ui.p.fill(r, 14.0, c.card);
+                ui.spot(r, &name, 14.0, Act::Eject(d.letter));
+                let mut row = r.inset(14.0, 0.0);
+                ui.p.icon(g::EJECT, row.cut_right(24.0), 15.0, c.accent);
+                ui.p.icon(g::DISK, row.cut_left(26.0), 17.0, c.text);
+                row.cut_left(10.0);
+                ui.text(&name, row, 13.5, 600, c.text);
+            }
+        }
         Quick::Tray => {
             for i in tray(st) {
                 let r = a.cut_top(46.0).inset(0.0, 2.0);

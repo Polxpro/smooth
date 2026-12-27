@@ -1728,6 +1728,9 @@ impl App {
                     Quick::Main => {
                         let _ = self.to.net.send(net::Cmd::Refresh);
                     }
+                    Quick::Eject => {
+                        self.st.drives = smooth_platform::eject::drives();
+                    }
                     _ => {}
                 }
             }

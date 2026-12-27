@@ -102,6 +102,7 @@ Like the original Windows bar, pinned notification-area icons sit beside their o
 button: select it to see the hidden icons, in a glass dropdown of their own; background apps
 live there alone, never in quick settings. To keep an icon on
 the bar, choose *Pin icons* there or use
+Ejecting a USB drive is Smooth's own instant list (the chevron's *Eject device*, or Explorer's eject icon, which Smooth intercepts) instead of Explorer's slow menu.
 *Settings → Bar → Tray icons*. Pinned icons appear together while their apps are running.
 
 ## Your taskbar always comes back
