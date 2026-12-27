@@ -9,7 +9,6 @@ use std::rc::Rc;
 
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
-const TRAY_COLS: usize = 8;
 const HIDDEN_COLS: usize = 5;
 
 fn tray(st: &State) -> Vec<usize> {
@@ -60,8 +59,8 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            // No background apps here: those live behind the chevron alone.
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
@@ -231,7 +230,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     toggle.role = Role::Toggle(st.mixer);
     toggle.tip = Some(label.into());
 
-    // Use the tile area so the volume control and the tray stay under the pointer.
+    // Use the tile area so the volume control stays under the pointer.
     let mut tiles = a.cut_top(152.0);
     if st.mixer {
         ui.text(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
@@ -239,20 +238,6 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.out.body = Some((tiles, session_height(st)));
     } else {
         shortcuts(ui, tiles);
-    }
-    let icons = tray(st);
-    if !icons.is_empty() {
-        let mut heading = a.cut_top(28.0).inset(4.0, 0.0);
-        let label = tr("Pin icons");
-        let width = ui.p.measure(label, 13.0, 600) + 40.0;
-        ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
-        ui.text(tr("In the background"), heading, 12.5, 600, c.dim);
-        for row in icons.chunks(TRAY_COLS) {
-            for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
-                tray_icon(ui, *i, r.center(38.0, 38.0));
-            }
-        }
-        a.cut_top(8.0);
     }
     let mut foot = a.cut_top(36.0);
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
@@ -507,11 +492,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mixer_keeps_volume_and_tray_in_place() {
+    fn mixer_keeps_volume_in_place_and_background_apps_stay_out() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
         let closed = size(&st, ctx, Quick::Main);
+        // Background apps belong to the chevron, never to quick settings:
+        // however many there are, this panel does not grow for them.
+        for _ in 0..20 {
+            let mut icon = smooth_platform::tray::Icon::default();
+            icon.image = Some(smooth_platform::image::Pixels { w: 1, h: 1, bgra: vec![0; 4] }.into());
+            st.tray.push(icon);
+        }
+        assert_eq!(size(&st, ctx, Quick::Main), closed);
         st.mixer = true;
         assert_eq!(size(&st, ctx, Quick::Main), closed);
         assert_eq!(session_height(&st), 56.0);

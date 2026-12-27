@@ -1883,8 +1883,8 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
-    fn tray_in_panel(&self) -> bool {
-        self.panel() == Some(&What::Quick(Quick::Main))
+    pub fn tray_in_panel(&self) -> bool {
+        matches!(self.panel(), Some(What::Quick(Quick::Main | Quick::Hidden)))
     }
     /// A tray app can only take focus for its menu if the foreground app grants it. Until the menu is gone the bar stays
     /// below it.
