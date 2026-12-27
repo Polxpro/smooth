@@ -10,9 +10,15 @@ use std::rc::Rc;
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
+const HIDDEN_COLS: usize = 5;
 
 fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
+}
+
+/// The icons behind the chevron: everything not pinned to the bar.
+fn hidden(st: &State) -> Vec<usize> {
+    tray(st).into_iter().filter(|&i| !st.cfg.bar.tray_pins.contains(&st.tray[i].pin_key)).collect()
 }
 
 fn tray_label(st: &State, i: usize) -> String {
@@ -59,10 +65,14 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
+        Quick::Hidden => {
+            let n = hidden(st).len().max(1);
+            PAD * 2.0 + 36.0 + 12.0 + n.div_ceil(HIDDEN_COLS) as f32 * 52.0 + 8.0 + 36.0
+        }
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
-    (W, h.min(ctx.h - 24.0))
+    (if q == Quick::Hidden { PAD * 2.0 + HIDDEN_COLS as f32 * 52.0 } else { W }, h.min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui, q: Quick) {
@@ -78,6 +88,24 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             } else {
                 ui.out.body = Some((a, n as f32 * 46.0));
             }
+        }
+        Quick::Hidden => {
+            let mut a = a;
+            let c = ui.c;
+            ui.text(tr("Hidden icons"), a.cut_top(36.0).inset(4.0, 0.0), 15.0, 600, c.text);
+            a.cut_top(12.0);
+            let icons = hidden(ui.st);
+            if icons.is_empty() {
+                ui.center(tr("No hidden icons"), a.cut_top(52.0), 13.0, 400, c.dim);
+            }
+            for row in icons.chunks(HIDDEN_COLS) {
+                for (i, r) in row.iter().zip(a.cut_top(52.0).columns(HIDDEN_COLS, 6.0)) {
+                    ui.p.fill(r.inset(0.0, 3.0), 14.0, c.card);
+                    tray_icon(ui, *i, r.center(40.0, 40.0));
+                }
+            }
+            a.cut_top(8.0);
+            ui.button(a.cut_top(36.0), Some(g::PIN), tr("Pin icons"), Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
         }
         Quick::Wifi => wifi(ui, a),
         Quick::Bluetooth => bluetooth(ui, a),
@@ -366,6 +394,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     match q {
+        Quick::Hidden => {}
         Quick::Tray => {
             for i in tray(st) {
                 let r = a.cut_top(46.0).inset(0.0, 2.0);

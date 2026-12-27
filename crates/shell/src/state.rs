@@ -52,6 +52,8 @@ pub enum What {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quick {
     Main,
+    /// The hidden tray icons, behind the chevron like in Windows.
+    Hidden,
     Tray,
     Wifi,
     Bluetooth,

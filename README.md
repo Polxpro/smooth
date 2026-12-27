@@ -98,9 +98,10 @@ whether each shows all open apps or only those with a window on that screen.
 Turn on *Settings → Bar → Islands → Show desktop* for a button in the corner that works like <kbd>Win</kbd>+<kbd>D</kbd>.
 Click it to show the desktop and click again to bring your windows back. Drag it along the bar to move it.
 
-To keep a notification-area icon on the bar, open quick settings and choose *Pin icons* beside *In the background*.
-You can also use *Settings → Bar → Tray icons*. Pinned icons appear together while their apps are running.
-Drag the group to move it. When space runs out, select the count to see the rest in quick settings.
+Like the original Windows bar, pinned notification-area icons sit beside their own little chevron
+button: select it to see the hidden icons, in a glass dropdown of their own. To keep an icon on
+the bar, choose *Pin icons* there, in quick settings beside *In the background*, or use
+*Settings → Bar → Tray icons*. Pinned icons appear together while their apps are running.
 
 ## Your taskbar always comes back
 

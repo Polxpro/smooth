@@ -310,23 +310,29 @@ fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
 }
 
 fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
-    let pins: Vec<_> = pinned_tray(st).collect();
-    if pins.is_empty() {
+    // Like the original Windows bar: pinned icons, then their own little
+    // chevron button, separated, for the hidden ones.
+    if !st.tray.iter().any(|t| t.available()) {
         return;
     }
+    let pins: Vec<_> = pinned_tray(st).collect();
     let slots = ((ctx.w * 0.18 / 32.0) as usize).max(2);
-    let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
+    let visible = pins.len().min(slots);
     f.gap(5.0);
     for &i in &pins[..visible] {
         f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
     }
-    if visible < pins.len() {
-        f.add(36.0, |ui, r| {
-            let q = r.center(36.0, 32.0);
-            ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
-            ui.spot(q, tr("In the background"), 11.0, Act::Open(What::Quick(Quick::Main)));
-        });
+    if visible > 0 {
+        // A hairline between the pinned icons and the chevron.
+        f.add(9.0, |ui, r| ui.p.fill(rect(r.cx() - 0.5, r.cy() - 9.0, 1.0, 18.0), 0.0, ui.c.line));
     }
+    let up = st.cfg.bar.edge == smooth_core::config::Edge::Bottom;
+    f.add(28.0, |ui, r| {
+        let q = r.center(28.0, 32.0);
+        ui.p.icon(if up { g::UP } else { g::DOWN }, q, 12.0, ui.c.dim);
+        let s = ui.spot(q, tr("Show hidden icons"), 11.0, Act::Toggle(What::Quick(Quick::Hidden)));
+        s.tip = Some(tr("Show hidden icons").into());
+    });
     f.gap(5.0);
 }
 

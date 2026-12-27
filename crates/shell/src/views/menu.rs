@@ -14,8 +14,8 @@ struct Item {
     act: Act,
     bad: bool,
 }
-const ROW: f32 = 34.0;
-const GAP: f32 = 9.0;
+const ROW: f32 = 38.0;
+const GAP: f32 = 11.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 /// Leaves the place of the icon empty.
@@ -163,31 +163,34 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let v = items(st, ctx.monitor, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    (w.ceil() + 76.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 16.0)
 }
 
+/// Dropdowns in the same glass language as the bar: soft rows, the glyph
+/// resting in its own little glass chip, hairlines between groups.
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
-    let mut a = ui.p.area().inset(7.0, 7.0);
+    let mut a = ui.p.area().inset(8.0, 8.0);
     for i in items(ui.st, ui.ctx.monitor, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
-            ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
+            ui.p.fill(rect(r.x + 14.0, r.cy() - 0.5, r.w - 28.0, 1.0), 0.0, c.line);
             continue;
         };
         let r = a.cut_top(ROW);
         if i.glyph == QUESTION {
-            ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
+            ui.text(&i.label, r.inset(12.0, 0.0), 13.0, 600, c.text);
             continue;
         }
-        ui.spot(r, &i.label, 11.0, i.act);
-        let mut q = r.inset(11.0, 0.0);
+        ui.spot(r, &i.label, 13.0, i.act);
+        let mut q = r.inset(7.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
-        let place = q.cut_left(16.0);
+        let chip = q.cut_left(26.0).center(26.0, 26.0);
         if i.glyph != NONE {
-            ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
+            ui.p.fill(chip, 9.0, if i.bad { c.bad.alpha(0.14) } else { c.card });
+            ui.p.icon(i.glyph, chip, 13.0, if i.bad { c.bad } else { c.accent });
         }
-        q.cut_left(12.0);
-        ui.text(&i.label, q, 13.0, 400, col);
+        q.cut_left(10.0);
+        ui.text(&i.label, q, 13.0, 500, col);
     }
 }
