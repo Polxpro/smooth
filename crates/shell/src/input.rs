@@ -257,15 +257,8 @@ impl App {
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
-        // Pointing chooses in the switcher only after the cursor has moved.
-        if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
-            if self.switch_cursor.is_none() {
-                if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
-                    self.st.selected = i;
-                    self.dirty |= topic::VIEW;
-                }
-            }
-        }
+        // The pointer never chooses in the switcher: Alt+Tab selection is
+        // keyboard-only, so a resting or passing mouse cannot steal it.
         self.previews(hit, spot.map(|s| (s.act, s.tip)));
     }
 
