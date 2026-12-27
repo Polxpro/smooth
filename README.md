@@ -46,7 +46,7 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
-**Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
+**Start and search** open with the Windows key, centred on the screen: apps, Steam games, settings, files, sums, a few words with a meaning
 of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
 its file is, or uninstalls it.
 

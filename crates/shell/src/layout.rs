@@ -158,8 +158,11 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// Centred on the screen, a touch above the true middle, never off it.
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
-    rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
+    let x = ((ctx.w - s.0) / 2.0).round().clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
+    let y = ((ctx.h - s.1) / 2.0 - 12.0).round().clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN));
+    rect(x, y, s.0, s.1)
 }
 
 #[cfg(test)]
@@ -292,15 +295,17 @@ mod tests {
         }
     }
     #[test]
-    fn start_and_search_share_an_anchor() {
-        let (ctx, mut st) = screen(1920.0, 1080.0);
-        st.cfg.bar.magnify = false;
-        let button = rect(902.0, 1033.0, 36.0, 32.0);
-        for size in [(640.0, 615.0), (800.0, 478.0)] {
-            let r = popover(&st, ctx, button, size);
-            assert_eq!((r.w, r.h), size);
-            assert_eq!(r.cx(), button.cx());
-            assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
+    fn the_app_launcher_stands_in_the_centre_of_the_screen() {
+        // Start (640 wide) and search (800 wide) share the same centred place.
+        for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0)] {
+            let ctx = screen(w, h).0;
+            for size in [(640.0, 615.0), (800.0, 478.0)] {
+                let r = middle(ctx, size);
+                assert_eq!((r.w, r.h), size);
+                assert_eq!(r.cx(), w / 2.0, "centred horizontally: {r:?} on {w}x{h}");
+                assert!((r.cy() - (h / 2.0 - 12.0)).abs() <= 0.5, "centred vertically: {r:?} on {w}x{h}");
+                assert!(r.x >= MARGIN && r.right() <= w - MARGIN && r.y >= MARGIN && r.bottom() <= h - MARGIN);
+            }
         }
     }
     #[test]
