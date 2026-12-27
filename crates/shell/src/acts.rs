@@ -495,6 +495,7 @@ impl App {
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
             let (x, y) = point(at.x, at.y);
             let ((left, top), (right, bottom)) = (point(at.from.x, at.from.y), point(at.from.right(), at.from.bottom()));
+            let input = screen.input;
             // The chevron dropdown is topmost glass: left open, it sits over
             // the menu the icon is about to show (Explorer's eject list, say)
             // and that menu only surfaces once the dropdown eventually goes.
@@ -505,7 +506,7 @@ impl App {
             }
             // Some programs open their menu with the left button too.
             if c == tray::Click::Right || self.shown.panel.is_none() || self.tray_in_panel() {
-                self.begin_tray_menu(screen.input, t.hwnd, tray::owner_pid(&t));
+                self.begin_tray_menu(input, t.hwnd, tray::owner_pid(&t));
             }
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
