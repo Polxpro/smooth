@@ -12,8 +12,8 @@ pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
-/// A notification sits in the top-right corner, just below where a window's close button is
-/// (a title bar is about 32 units tall), clear of it but in the same corner of the eye.
+/// A notification sits centred at the top, just below where a window's close button is
+/// (a title bar is about 32 units tall), clear of the title bar but in the same line of sight.
 pub const TOAST_TOP: f32 = 44.0;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
@@ -21,7 +21,7 @@ pub const TOAST_TOP: f32 = 44.0;
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    // A notification leaves the row altogether: it appears top-right, below the close button.
+    // A notification leaves the row altogether: it appears top-centre, below the close button.
     // A panel grown from the pill still opens from the bar, so then it stays in the row.
     let toast = grown.is_none() && st.pill() == Pill::Toast;
     let mut items: Vec<_> = order.iter().filter(|i| !(toast && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
@@ -83,7 +83,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     if toast {
         let (w, h) = bar::size(st, sh, *ctx, Island::Pill);
         let w = w.min((ctx.w - MARGIN * 2.0).max(1.0));
-        out.push((Island::Pill, rect((ctx.w - MARGIN - w).floor(), TOAST_TOP.min((ctx.h - h - MARGIN).max(MARGIN)), w, h)));
+        let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+        out.push((Island::Pill, rect(x, TOAST_TOP.min((ctx.h - h - MARGIN).max(MARGIN)), w, h)));
     }
     out
 }
@@ -168,7 +169,7 @@ mod tests {
     }
 
     #[test]
-    fn a_notification_sits_top_right_below_the_close_button() {
+    fn a_notification_sits_top_centre_below_the_close_button() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
         let note = smooth_platform::notify::Note { id: 1, app: "Chat".into(), aumid: String::new(), title: "Hello".into(), body: "Are you there?".into(), at: 0, face: None, link: None };
@@ -176,7 +177,7 @@ mod tests {
         let v = islands(&st, &sh, &mut ctx, None);
         let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
         assert_eq!(pill.y, TOAST_TOP);
-        assert_eq!(pill.right(), 1920.0 - MARGIN);
+        assert!((pill.cx() - 960.0).abs() <= 0.5, "centred on the screen: {pill:?}");
         // The rest of the bar stays on its own edge, without the pill in the row.
         assert!(v.iter().filter(|i| i.0 != Island::Pill).all(|i| i.1.y > 900.0));
     }

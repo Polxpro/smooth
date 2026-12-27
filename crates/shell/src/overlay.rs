@@ -336,7 +336,7 @@ impl Overlay {
                 });
             }
         }
-        // A notification alone is already where it belongs: top-right, not centred.
+        // A notification alone is already where it belongs: top-centre, not in the row.
         if self.alone && st.pill() != Pill::Toast {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
@@ -645,7 +645,7 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
-        // A notification floats top-right, away from the bar: only its own glass takes
+        // A notification floats top-centre, away from the bar: only its own glass takes
         // clicks, never the strip down to the edge.
         if i == Island::Pill && st.pill() == Pill::Toast {
             return r;
