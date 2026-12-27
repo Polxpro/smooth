@@ -25,6 +25,7 @@ pub struct Icon {
     pub tip: String,
     pub image: Option<std::sync::Arc<Pixels>>,
     pub hidden: bool,
+    hicon: isize,
     callback: u32,
     version: u32,
 }
@@ -182,7 +183,8 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.flags & NIF_TIP.0 != 0 {
                 o.tip = r.tip.clone();
             }
-            if r.flags & NIF_ICON.0 != 0 {
+            if r.flags & NIF_ICON.0 != 0 && (o.hicon != r.hicon || o.image.is_none()) {
+                o.hicon = r.hicon;
                 if let Some(p) = image(r.hicon) {
                     if o.image.as_deref() != Some(&p) {
                         o.image = Some(p.into());
@@ -413,13 +415,15 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         return LRESULT(at);
                     }
                 }
-                let through = if c.dwData == 0 { forward_appbar(w, c) } else { forward(m, w, l) };
                 if c.dwData != 1 || c.lpData.is_null() {
-                    return through;
+                    return if c.dwData == 0 { forward_appbar(w, c) } else { forward(m, w, l) };
                 }
                 let bytes = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize);
-                let Some(r) = parse(bytes) else { return through };
-                let mut ok = through;
+                let Some(r) = parse(bytes) else { return forward(m, w, l) };
+                // Our copy first, Explorer second: forwarding is a synchronous send
+                // that can sit for over a second on a busy Explorer, and the bar
+                // must not wait for it to show or drop an icon.
+                let mut ok = LRESULT(0);
                 let mut events = vec![];
                 HOST.with_borrow_mut(|host| {
                     let Some(host) = host else { return };
@@ -439,7 +443,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 for (p, e) in events {
                     p(e);
                 }
-                ok
+                let through = forward(m, w, l);
+                if ok.0 == 0 && through.0 != 0 {
+                    through
+                } else {
+                    ok
+                }
             }
             WM_TIMER => {
                 let bar = lend_tasks(h);

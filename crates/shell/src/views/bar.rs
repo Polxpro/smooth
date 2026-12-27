@@ -151,7 +151,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray => None,
+        Island::Weather | Island::Clock | Island::Status | Island::Apps | Island::Tray => None,
     }
 }
 
@@ -201,16 +201,75 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     });
 }
 
-pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
+/// A drawn weather icon — sun, moon, cloud, rain, snow, storm, fog — in soft
+/// colours, instead of an emoji that every font renders differently.
+pub fn sky_icon(ui: &mut Ui, s: Sky, day: bool, r: Rect) {
+    use smooth_core::color::rgb;
+    let (sun, moon, cloud, rain, snow, bolt) = (rgb(0xffc94d), rgb(0xdfe6ff), rgb(0xc7d3e6), rgb(0x5aa7ff), rgb(0xeaf4ff), rgb(0xffd23e));
+    let (cx, cy, u) = (r.cx(), r.cy(), r.w.min(r.h) / 24.0);
+    let p = &ui.p;
+    let cloud_at = |dx: f32, dy: f32, k: f32| {
+        p.circle(cx + (dx - 4.5) * u * k, cy + dy * u, 4.2 * u * k, cloud);
+        p.circle(cx + dx * u * k, cy + (dy - 2.2) * u, 5.4 * u * k, cloud);
+        p.circle(cx + (dx + 4.8) * u * k, cy + dy * u, 4.0 * u * k, cloud);
+        p.fill(rect(cx + (dx - 8.4) * u * k, cy + dy * u, 16.8 * u * k, 4.4 * u * k), 2.2 * u * k, cloud);
+    };
+    let sun_at = |dx: f32, dy: f32, k: f32| {
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::FRAC_PI_4;
+            let (s, c) = a.sin_cos();
+            p.line((cx + dx * u + s * 6.4 * u * k, cy + dy * u - c * 6.4 * u * k), (cx + dx * u + s * 9.2 * u * k, cy + dy * u - c * 9.2 * u * k), 1.9 * u * k, sun);
+        }
+        p.circle(cx + dx * u, cy + dy * u, 4.8 * u * k, sun);
+    };
     match s {
-        Sky::Clear if day => "☀️",
-        Sky::Clear => "🌙",
-        Sky::Partly if day => "⛅",
-        Sky::Partly | Sky::Cloudy => "☁️",
-        Sky::Fog => "🌫️",
-        Sky::Rain => "🌧️",
-        Sky::Snow => "🌨️",
-        Sky::Storm => "⛈️",
+        Sky::Clear if day => sun_at(0.0, 0.0, 1.0),
+        Sky::Clear => {
+            p.circle(cx - 1.5 * u, cy, 8.0 * u, moon);
+            p.circle(cx + 3.4 * u, cy - 3.2 * u, 6.8 * u, ui.c.solid);
+            p.circle(cx + 7.5 * u, cy + 4.5 * u, 1.3 * u, moon);
+        }
+        Sky::Partly if day => {
+            sun_at(-4.5, -4.0, 0.72);
+            cloud_at(1.5, 3.5, 0.92);
+        }
+        Sky::Partly => {
+            p.circle(cx - 5.0 * u, cy - 4.5 * u, 5.2 * u, moon);
+            p.circle(cx - 1.8 * u, cy - 6.6 * u, 4.4 * u, ui.c.solid);
+            cloud_at(1.5, 3.5, 0.92);
+        }
+        Sky::Cloudy => cloud_at(0.0, 1.0, 1.05),
+        Sky::Fog => {
+            cloud_at(0.0, -2.5, 0.95);
+            for (i, w) in [13.0, 10.0, 13.0].iter().enumerate() {
+                let y = cy + (5.5 + i as f32 * 3.4) * u;
+                p.line((cx - w / 2.0 * u, y), (cx + w / 2.0 * u, y), 1.8 * u, cloud.alpha(0.75));
+            }
+        }
+        Sky::Rain => {
+            cloud_at(0.0, -3.0, 0.98);
+            for dx in [-5.5, 0.0, 5.5] {
+                p.line((cx + dx * u, cy + 4.5 * u), (cx + (dx - 1.8) * u, cy + 9.0 * u), 2.0 * u, rain);
+            }
+        }
+        Sky::Snow => {
+            cloud_at(0.0, -3.0, 0.98);
+            for dx in [-5.5, 0.0, 5.5] {
+                let (x, y) = (cx + dx * u, cy + 7.0 * u);
+                for i in 0..3 {
+                    let a = i as f32 * std::f32::consts::FRAC_PI_3;
+                    let (s, c) = a.sin_cos();
+                    p.line((x - s * 2.4 * u, y - c * 2.4 * u), (x + s * 2.4 * u, y + c * 2.4 * u), 1.5 * u, snow);
+                }
+            }
+        }
+        Sky::Storm => {
+            cloud_at(0.0, -3.5, 0.98);
+            p.polygon(
+                &[(cx + 1.5 * u, cy + 2.0 * u), (cx - 3.5 * u, cy + 8.5 * u), (cx - 0.2 * u, cy + 8.5 * u), (cx - 1.8 * u, cy + 13.0 * u), (cx + 4.2 * u, cy + 6.0 * u), (cx + 0.8 * u, cy + 6.0 * u)],
+                bolt,
+            );
+        }
     }
 }
 pub fn degrees(st: &State, t: f32) -> String {
@@ -279,7 +338,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
-        Island::Status => {
+        Island::Weather | Island::Clock | Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
@@ -294,12 +353,30 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     s.detail = detail;
                 }
             };
-            if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+            if i == Island::Weather {
+                if let Some(w) = &st.weather {
+                    chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                        f.add(24.0, |ui, r| sky_icon(ui, w.sky, w.day, r.center(24.0, 24.0)));
+                        f.gap(5.0);
+                        f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    });
+                } else {
+                    chunk(f, tr("Weather"), String::new(), Act::Toggle(What::Weather), &mut |f| {
+                        f.add(24.0, |ui, r| sky_icon(ui, Sky::Partly, true, r.center(24.0, 24.0)));
+                    });
+                }
+                f.gap(6.0);
+                return;
+            }
+            if i == Island::Clock {
+                let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+                chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                    f.gap(7.0);
+                    f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
                 });
+                f.gap(6.0);
+                return;
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
@@ -320,12 +397,6 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(3.0);
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
-            });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
             f.gap(6.0);
             return;

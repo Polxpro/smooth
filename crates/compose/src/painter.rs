@@ -263,6 +263,33 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b, width, None) }
         }
     }
+    /// A straight line with round ends.
+    pub fn line(&self, a: (f32, f32), b: (f32, f32), width: f32, col: Color) {
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(a.0, a.1), D2D1_FIGURE_BEGIN_HOLLOW);
+            s.AddLine(v2(b.0, b.1));
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+        });
+        if let (Some(g), Some(br)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &br, width, &self.gfx.shared.round) }
+        }
+    }
+    /// A filled polygon through `points`.
+    pub fn polygon(&self, points: &[(f32, f32)], col: Color) {
+        if points.len() < 3 {
+            return;
+        }
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(points[0].0, points[0].1), D2D1_FIGURE_BEGIN_FILLED);
+            for p in &points[1..] {
+                s.AddLine(v2(p.0, p.1));
+            }
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(br)) = (g, self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &br, None) }
+        }
+    }
     pub fn circle(&self, x: f32, y: f32, radius: f32, col: Color) {
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(x, y), radiusX: radius, radiusY: radius }, &b) }

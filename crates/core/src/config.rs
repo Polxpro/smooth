@@ -92,6 +92,8 @@ impl Engine {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Island {
+    Weather,
+    Clock,
     Status,
     Pill,
     Apps,
@@ -109,6 +111,8 @@ pub enum Island {
 
 impl Island {
     pub const ALL: &'static [Island] = &[
+        Island::Weather,
+        Island::Clock,
         Island::Status,
         Island::Pill,
         Island::Apps,
@@ -125,7 +129,7 @@ impl Island {
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
-        matches!(self, Island::Pill | Island::Apps | Island::Status)
+        matches!(self, Island::Pill | Island::Apps | Island::Status | Island::Weather | Island::Clock)
     }
 }
 
@@ -215,7 +219,7 @@ impl Bar {
         } else {
             self.tray_pins.push(key.to_owned());
             if !self.order.contains(&Island::Tray) {
-                let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
+                let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(self.order.len());
                 self.order.insert(at, Island::Tray);
             }
         }
@@ -340,7 +344,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![Weather, Pill, Disk, Memory, Cpu, Apps, Ai, Tray, Status, Clock],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -450,7 +454,7 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
-        for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
+        for (must, at) in [(Island::Weather, 0), (Island::Pill, 1), (Island::Apps, usize::MAX), (Island::Status, usize::MAX), (Island::Clock, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }

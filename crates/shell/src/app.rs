@@ -707,7 +707,11 @@ impl App {
                 }
             }
             Tick::TrayClick => {
-                self.tray_click = None;
+                // The click itself is kept a little longer, so a second one
+                // still counts as a double click even with the panel gone.
+                if self.tray_click.as_ref().is_some_and(|(_, t)| t.elapsed() >= tray::double_click_time()) {
+                    self.tray_click = None;
+                }
                 let ours = self.screens.iter().any(|s| s.input == wins::foreground());
                 if !ours && !self.soft && self.tray_menu.is_none() && self.panel().is_some_and(|p| matches!(p, What::Quick(_))) {
                     self.close(false);
@@ -1628,7 +1632,8 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
+            What::Weather => Island::Weather,
+            What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
@@ -1940,12 +1945,21 @@ impl App {
     fn tray(&mut self, e: tray::Event) {
         match e {
             tray::Event::Icons(v) => {
+                // Only icons whose picture actually changed get a new bitmap;
+                // the rest keep theirs, GPU upload included.
                 let mut icons = self.st.icons.borrow_mut();
-                icons.retain(|k, _| !k.starts_with("tray:"));
                 for (i, t) in v.iter().enumerate() {
-                    let b = t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone()));
-                    icons.insert(format!("tray:{i}"), b);
+                    let same = self.st.tray.get(i).is_some_and(|old| match (&old.image, &t.image) {
+                        (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+                        (None, None) => true,
+                        _ => false,
+                    });
+                    if !same || !icons.contains_key(&format!("tray:{i}")) {
+                        let b = t.image.as_ref().map(|p| Bitmap::new(p.w, p.h, p.bgra.clone()));
+                        icons.insert(format!("tray:{i}"), b);
+                    }
                 }
+                icons.retain(|k, _| !k.starts_with("tray:") || k[5..].parse::<usize>().is_ok_and(|i| i < v.len()));
                 drop(icons);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;

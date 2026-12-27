@@ -598,18 +598,18 @@ impl State {
     }
     /// An app's own volume is being shown, from the wheel over its button.
     pub fn app_volume_showing(&self) -> bool {
-        self.volume_app.is_some() && self.volume_until.is_some_and(|t| t > Instant::now())
+        // Master and per-app volume both show top-centre, where notifications are;
+        // the pill in the row keeps showing the music.
+        self.volume_until.is_some_and(|t| t > Instant::now())
     }
     pub fn pill(&self) -> Pill {
-        self.pill_as(true)
+        self.pill_as()
     }
-    fn pill_as(&self, volume: bool) -> Pill {
+    fn pill_as(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if volume && self.volume_app.is_none() && self.volume_until.is_some_and(|t| t > now) {
-            Pill::Volume
-        } else if shot.is_some() && shot > toast {
+        if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
         } else if toast.is_some() {

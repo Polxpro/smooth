@@ -179,7 +179,9 @@ macro_rules! picks {
 
 pub fn island_name(i: Island) -> &'static str {
     match i {
-        Island::Status => tr("Clock and status"),
+        Island::Weather => tr("Weather"),
+        Island::Clock => tr("Clock"),
+        Island::Status => tr("Quick settings"),
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),

@@ -335,7 +335,7 @@ impl App {
                 let again = self.tray_click.take().is_some_and(|(k, t)| k == i && t.elapsed() < tray::double_click_time());
                 if !again {
                     self.tray_click = Some((i, Instant::now()));
-                    self.later(Tick::TrayClick, tray::double_click_time().as_millis() as u64);
+                    self.later(Tick::TrayClick, 180);
                 }
                 self.tray_icon(i, at, if again { tray::Click::Double } else { tray::Click::Left });
             }
