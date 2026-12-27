@@ -1,5 +1,5 @@
 //! Where the islands of one screen go.
-use crate::state::State;
+use crate::state::{Pill, State};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
@@ -12,13 +12,19 @@ pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
+/// A notification sits in the top-right corner, just below where a window's close button is
+/// (a title bar is about 32 units tall), clear of it but in the same corner of the eye.
+pub const TOAST_TOP: f32 = 44.0;
 
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    // A notification leaves the row altogether: it appears top-right, below the close button.
+    // A panel grown from the pill still opens from the bar, so then it stays in the row.
+    let toast = grown.is_none() && st.pill() == Pill::Toast;
+    let mut items: Vec<_> = order.iter().filter(|i| !(toast && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -73,7 +79,13 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
-    placed.into_iter().map(place).collect()
+    let mut out: Vec<_> = placed.into_iter().map(place).collect();
+    if toast {
+        let (w, h) = bar::size(st, sh, *ctx, Island::Pill);
+        let w = w.min((ctx.w - MARGIN * 2.0).max(1.0));
+        out.push((Island::Pill, rect((ctx.w - MARGIN - w).floor(), TOAST_TOP.min((ctx.h - h - MARGIN).max(MARGIN)), w, h)));
+    }
+    out
 }
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
@@ -143,6 +155,20 @@ mod tests {
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
         assert!(width > 42.0 && width <= ctx.w * 0.2);
+    }
+
+    #[test]
+    fn a_notification_sits_top_right_below_the_close_button() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let note = smooth_platform::notify::Note { id: 1, app: "Chat".into(), aumid: String::new(), title: "Hello".into(), body: "Are you there?".into(), at: 0, face: None, link: None };
+        st.toast = Some(crate::state::Toast { note, until: std::time::Instant::now() + std::time::Duration::from_secs(6), to: crate::state::To::Sender });
+        let v = islands(&st, &sh, &mut ctx, None);
+        let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
+        assert_eq!(pill.y, TOAST_TOP);
+        assert_eq!(pill.right(), 1920.0 - MARGIN);
+        // The rest of the bar stays on its own edge, without the pill in the row.
+        assert!(v.iter().filter(|i| i.0 != Island::Pill).all(|i| i.1.y > 900.0));
     }
 
     #[test]
