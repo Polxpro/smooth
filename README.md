@@ -32,7 +32,7 @@ three speeds.
 
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a
 volume change, a microphone or camera in use, a login code to copy. A notification instead appears centred at the top,
-just below where a window's close button sits, as its own glass: the music pill never morphs into it. Click it and it becomes the home panel:
+just below where a window's close button sits, as its own glass: the music pill never morphs into it. Clicking the music opens only the audio — cover, seeking, previous, pause and next. Clicking the pill otherwise opens the home panel:
 
 - player with seeking, timer and focus mode;
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;

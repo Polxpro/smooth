@@ -56,6 +56,20 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     (W, y.min(ctx.h - 24.0))
 }
 
+/// Clicking the music pill: only the audio, with its transport and seek.
+pub fn music_size(ctx: Ctx) -> (f32, f32) {
+    (W.min(ctx.w - 24.0), (PAD * 2.0 + 116.0).min(ctx.h - 24.0))
+}
+
+pub fn draw_music(ui: &mut Ui) {
+    let a = ui.p.area().inset(PAD, PAD);
+    if ui.st.track.is_some() {
+        media(ui, a);
+    } else {
+        ui.empty(a, g::PLAY, tr("No music"), tr("Nothing is playing"));
+    }
+}
+
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;

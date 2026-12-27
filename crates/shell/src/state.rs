@@ -30,6 +30,8 @@ pub enum What {
     Toast,
     /// Notifications, focus and the calendar, tall at the right like Windows 10.
     Calendar,
+    /// Only the audio: cover, seek and transport, nothing else.
+    Music,
     Home,
     Start,
     Code,
