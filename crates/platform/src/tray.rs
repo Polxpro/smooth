@@ -40,6 +40,16 @@ impl Icon {
         (0x7820_AE73..=0x7820_AE76).contains(&(self.guid as u32))
     }
 
+    /// Explorer's safely-remove icon. Smooth has its own eject menu, so
+    /// this one is hidden from the grid instead of duplicating the button;
+    /// the tooltip is the only name it gives us, in the user's language.
+    pub fn is_eject(&self) -> bool {
+        let tip = self.tip.to_lowercase();
+        ["safely remove", "eject media", "expulsar", "expulsa", "extraer", "quitar hardware", "retirar", "maquinari"]
+            .iter()
+            .any(|w| tip.contains(w))
+    }
+
     fn matches(&self, guid: u128, hwnd: isize, uid: u32) -> bool {
         if guid != 0 {
             self.guid == guid
@@ -648,6 +658,13 @@ mod tests {
         go(&mut l, named(DELETE, 67296, 0));
         go(&mut l, named(ADD, 72951, 0));
         assert_eq!(l[0].pin_key, key);
+    }
+    #[test]
+    fn explorers_eject_icon_is_recognised() {
+        let icon = |tip: &str| Icon { tip: tip.into(), ..Default::default() };
+        assert!(icon("Safely Remove Hardware and Eject Media").is_eject());
+        assert!(icon("Quitar hardware de forma segura y expulsar el medio").is_eject());
+        assert!(!icon("WhatsApp").is_eject());
     }
     #[test]
     fn ask_once_for_an_icon_that_went_to_explorer() {

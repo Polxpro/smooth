@@ -12,7 +12,9 @@ const PAD: f32 = 16.0;
 const HIDDEN_COLS: usize = 5;
 
 fn tray(st: &State) -> Vec<usize> {
-    st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
+    // Explorer's eject icon stays out: the Eject device button below the
+    // grid is the same thing, only fast, and two of them read as a bug.
+    st.tray.iter().enumerate().filter(|(_, i)| i.available() && !i.is_eject()).map(|(i, _)| i).collect()
 }
 
 /// The icons behind the chevron: everything not pinned to the bar.

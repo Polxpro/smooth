@@ -500,12 +500,9 @@ impl App {
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Explorer's eject icon opens its list at a crawl; ours is instant.
         // The tooltip is the only name it gives us, in the user's language.
-        if let Some(t) = self.st.tray.get(i) {
-            let tip = t.tip.to_lowercase();
-            if ["safely remove", "expulsar", "extraer", "quitar hardware", "retirar"].iter().any(|w| tip.contains(w)) {
-                self.open(What::Quick(Quick::Eject), Some(at.monitor), None);
-                return;
-            }
+        if self.st.tray.get(i).is_some_and(|t| t.is_eject()) {
+            self.open(What::Quick(Quick::Eject), Some(at.monitor), None);
+            return;
         }
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
