@@ -24,15 +24,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // A notification leaves the row altogether: it appears top-right, below the close button.
     // A panel grown from the pill still opens from the bar, so then it stays in the row.
     let toast = grown.is_none() && st.pill() == Pill::Toast;
-    // An app's volume floats above the bar instead of widening the pill in the row, which
-    // would shove the very button being scrolled out from under the pointer. Its place in
-    // the row is kept at the width the pill had before, so nothing moves at all.
-    let floating = grown.is_none() && st.app_volume_showing();
-    let mut items: Vec<_> = order
-        .iter()
-        .filter(|i| !(toast && **i == Island::Pill))
-        .map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else if floating && *i == Island::Pill { bar::pill_resting_width(st, sh) } else { bar::size(st, sh, *ctx, *i).0 } })
-        .collect();
+    let mut items: Vec<_> = order.iter().filter(|i| !(toast && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -88,21 +80,22 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
     let mut out: Vec<_> = placed.into_iter().map(place).collect();
-    if floating {
-        if let Some(p) = out.iter_mut().find(|i| i.0 == Island::Pill) {
-            let (w, h) = bar::size(st, sh, *ctx, Island::Pill);
-            let w = w.min((ctx.w - MARGIN * 2.0).max(1.0));
-            let x = (p.1.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
-            let y = if bottom { ctx.h - MARGIN - bar::PILL_H - GAP - h } else { MARGIN + bar::PILL_H + GAP };
-            p.1 = rect(x.floor(), y.max(MARGIN), w, h);
-        }
-    }
     if toast {
         let (w, h) = bar::size(st, sh, *ctx, Island::Pill);
         let w = w.min((ctx.w - MARGIN * 2.0).max(1.0));
         out.push((Island::Pill, rect((ctx.w - MARGIN - w).floor(), TOAST_TOP.min((ctx.h - h - MARGIN).max(MARGIN)), w, h)));
     }
     out
+}
+
+/// An app's volume: centred on the screen, always in the same place just above the bar
+/// (below it when the bar is at the top). It is its own piece of glass, so the pill in
+/// the row — music and its play button included — stays exactly where and what it was.
+pub fn app_volume(st: &State, ctx: Ctx, size: (f32, f32)) -> Rect {
+    let w = size.0.min((ctx.w - MARGIN * 2.0).max(1.0));
+    let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - MARGIN - bar::PILL_H - GAP - size.1 } else { MARGIN + bar::PILL_H + GAP };
+    rect(x, y.clamp(MARGIN, (ctx.h - size.1 - MARGIN).max(MARGIN)), w, size.1)
 }
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
@@ -189,23 +182,25 @@ mod tests {
     }
 
     #[test]
-    fn an_apps_volume_floats_above_the_bar_and_moves_nothing() {
+    fn an_apps_volume_is_centred_above_the_bar_and_moves_nothing() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
         let before = islands(&st, &sh, &mut ctx, None);
         st.volume_app = Some(("Spotify".into(), "spotify.exe".into()));
         st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
-        let v = islands(&st, &sh, &mut ctx, None);
-        let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
-        let apps = v.iter().find(|i| i.0 == Island::Apps).unwrap().1;
-        // Above the bar, clear of it.
-        assert!(pill.bottom() <= apps.y - GAP + 1.0, "{pill:?} over {apps:?}");
-        // Every other island exactly where it was: the scrolled button stays put.
-        for (i, r) in &before {
-            if *i != Island::Pill {
-                assert_eq!(v.iter().find(|x| x.0 == *i).map(|x| x.1), Some(*r), "{i:?} moved");
-            }
-        }
+        // The whole row, pill included, is exactly as it was: music stays put.
+        assert_eq!(islands(&st, &sh, &mut ctx, None), before);
+        let size = bar::app_volume_size(&st, &sh);
+        let v = app_volume(&st, ctx, size);
+        assert_eq!(v.cx(), 960.0, "centred on the screen: {v:?}");
+        let apps = before.iter().find(|i| i.0 == Island::Apps).unwrap().1;
+        assert!(v.bottom() <= apps.y - GAP + 1.0, "{v:?} over {apps:?}");
+        // The same place whatever app it is, and on a narrower screen too.
+        st.volume_app = Some(("A very long application name".into(), "long.exe".into()));
+        assert_eq!(app_volume(&st, ctx, bar::app_volume_size(&st, &sh)), v);
+        let narrow = app_volume(&st, screen(1366.0, 768.0).0, size);
+        assert_eq!(narrow.cx(), 683.0);
+        assert_eq!(narrow.bottom(), 768.0 - MARGIN - bar::PILL_H - GAP);
     }
 
     #[test]

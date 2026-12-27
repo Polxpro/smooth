@@ -122,6 +122,7 @@ pub struct Shown {
 /// The layers of a screen, from the top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
+    Volume,
     Menu,
     Sheet,
     Pop,
@@ -152,6 +153,7 @@ pub struct Overlay {
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
+    volume: Option<Surface>,
     pop: Option<Surface>,
     sheet: Option<Surface>,
     menu: Option<Surface>,
@@ -220,6 +222,7 @@ impl Overlay {
             strip_at: None,
             bar: vec![],
             carriers: vec![],
+            volume: None,
             pop: None,
             sheet: None,
             menu: None,
@@ -334,7 +337,7 @@ impl Overlay {
             }
         }
         // A notification alone is already where it belongs: top-right, not centred.
-        if self.alone && st.pill() != Pill::Toast && !st.app_volume_showing() {
+        if self.alone && st.pill() != Pill::Toast {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
             }
@@ -402,6 +405,26 @@ impl Overlay {
 
         if first {
             self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
+        }
+        // An app's volume floats centred above the bar as its own glass, under every panel:
+        // a preview's play button stays visible and clickable over it. It takes no clicks
+        // itself (see `mask`/`hit`, which leave it out), so it blocks nothing either.
+        let want_volume = (self.side == Side::Here && st.app_volume_showing()).then(|| layout::app_volume(st, self.ctx, views::size(st, &sh, self.ctx, &What::AppVolume)));
+        match (self.volume.as_mut(), want_volume) {
+            (Some(s), Some(r)) => s.update(&cx, &What::AppVolume, r, dirty, motion.follow())?,
+            (None, Some(r)) => {
+                let s = Surface::new(&cx, &self.style, size, &What::AppVolume, r, edge)?;
+                self.bars.Children()?.InsertAtTop(&s.glass.root)?;
+                let at = (r.cx(), if bottom { r.bottom() } else { r.y });
+                s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), motion.popover())?;
+                self.volume = Some(s);
+            }
+            (Some(_), None) => {
+                let s = self.volume.take().unwrap();
+                s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                self.leaving.push((s, None));
+            }
+            (None, None) => {}
         }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
@@ -622,9 +645,9 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
-        // A notification floats top-right and an app's volume above the bar: only their
-        // own glass takes clicks, never the strip down to the edge.
-        if i == Island::Pill && (st.pill() == Pill::Toast || st.app_volume_showing()) {
+        // A notification floats top-right, away from the bar: only its own glass takes
+        // clicks, never the strip down to the edge.
+        if i == Island::Pill && st.pill() == Pill::Toast {
             return r;
         }
         let corner = i == Island::ShowDesktop && r.right() > self.ctx.w - layout::MARGIN - 1.0;
@@ -643,6 +666,11 @@ impl Overlay {
                 out.push(Slot::Bar(*i));
             }
         }
+        if let Some(s) = &mut self.volume {
+            if std::mem::take(&mut s.swapped) {
+                out.push(Slot::Volume);
+            }
+        }
         for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
@@ -657,6 +685,7 @@ impl Overlay {
     }
     pub fn surface(&self, s: Slot) -> Option<&Surface> {
         match s {
+            Slot::Volume => self.volume.as_ref(),
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
@@ -667,6 +696,7 @@ impl Overlay {
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let surface = match s {
+            Slot::Volume => self.volume.as_mut(),
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),

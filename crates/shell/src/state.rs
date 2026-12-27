@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Island(Island),
+    /// One app's volume, floating centred above the bar while its button is scrolled.
+    AppVolume,
     Home,
     Start,
     Code,
@@ -598,10 +600,6 @@ impl State {
     pub fn app_volume_showing(&self) -> bool {
         self.volume_app.is_some() && self.volume_until.is_some_and(|t| t > Instant::now())
     }
-    /// What the pill would show if no volume change were in the way.
-    pub fn pill_resting(&self) -> Pill {
-        self.pill_as(false)
-    }
     pub fn pill(&self) -> Pill {
         self.pill_as(true)
     }
@@ -609,7 +607,7 @@ impl State {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if volume && self.volume_until.is_some_and(|t| t > now) {
+        if volume && self.volume_app.is_none() && self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.

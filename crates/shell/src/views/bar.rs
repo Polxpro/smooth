@@ -60,12 +60,16 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
-/// How wide the pill is when no volume change is showing: the place it keeps in the row
-/// while an app's volume floats above the bar, so no button moves under the pointer.
-pub fn pill_resting_width(st: &State, sh: &Shared) -> f32 {
+/// The app-volume pill is always the same size, wherever it is shown from.
+pub fn app_volume_size(st: &State, sh: &Shared) -> (f32, f32) {
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H };
-    pill_as(&mut f, st, st.pill_resting());
-    f.x.ceil()
+    pill_as(&mut f, st, Pill::Volume);
+    (f.x.ceil(), PILL_H)
+}
+pub fn draw_app_volume(ui: &mut Ui) {
+    let (st, c, h) = (ui.st, ui.c, ui.p.area().h);
+    let sh = ui.p.shared();
+    pill_as(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, Pill::Volume);
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
@@ -721,9 +725,10 @@ fn pill_as(f: &mut Flow, st: &State, what: Pill) {
             f.gap(16.0);
             f.icon(volume_glyph(st), 16.0, c.text);
             f.gap(12.0);
-            if let Some((name, _)) = &app {
-                let w = f.sh.measure(name, 13.0, 600, None).0.min(120.0).ceil() + 1.0;
-                f.add(w, |ui, r| ui.text(name, r, 13.0, 600, c.text));
+            if st.volume_app.is_some() {
+                // A fixed slot: a longer or shorter name must not move the pill.
+                let name = st.volume_app.as_ref().map(|a| a.0.clone()).unwrap_or_default();
+                f.add(96.0, |ui, r| ui.text(&name, r, 13.0, 600, c.text));
                 f.gap(12.0);
             }
             f.add(130.0, |ui, r| {
