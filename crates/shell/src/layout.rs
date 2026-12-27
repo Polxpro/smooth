@@ -1,5 +1,5 @@
 //! Where the islands of one screen go.
-use crate::state::{Pill, State};
+use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
