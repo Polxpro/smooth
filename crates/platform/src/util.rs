@@ -316,6 +316,92 @@ pub fn idle_seconds() -> u32 {
     }
 }
 
+/// The Windows account picture, largest first. Windows keeps resized copies
+/// and names them in `HKLM\...\AccountPicture\Users\<SID>` (`Image1080` down
+/// to `Image32`); the public folder they live in and the per-user folder are
+/// fallbacks. `None` when the account has no picture.
+pub fn user_picture() -> Option<String> {
+    const SIZES: [u32; 11] = [1080, 448, 424, 240, 208, 200, 192, 96, 64, 48, 32];
+    if let Some(sid) = user_sid() {
+        let key = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\AccountPicture\Users\{sid}");
+        for size in SIZES {
+            if let Some(path) = reg_text(HKEY_LOCAL_MACHINE, &key, &format!("Image{size}")) {
+                let path = expand(&path);
+                if std::path::Path::new(&path).is_file() {
+                    return Some(path);
+                }
+            }
+        }
+        if let Some(public) = std::env::var_os("PUBLIC") {
+            let dir = PathBuf::from(public).join(r"AccountPictures").join(&sid);
+            for size in SIZES {
+                let path = dir.join(format!("Image{size}.jpg"));
+                if path.is_file() {
+                    return Some(path.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    let dir = PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\AccountPictures");
+    let mut pics: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| {
+        p.extension().is_some_and(|e| ["jpg", "jpeg", "png", "bmp"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+    }).collect();
+    // The biggest file is the biggest picture Windows kept.
+    pics.sort_by_key(|p| std::fs::metadata(p).map_or(0, |m| m.len()));
+    pics.pop().map(|p| p.to_string_lossy().into_owned())
+}
+/// This user's SID as text, `S-1-5-21-...`, read from the process token.
+fn user_sid() -> Option<String> {
+    use windows::Win32::Security::*;
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let mut n = 0u32;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut n);
+        let mut buf = vec![0u8; n as usize];
+        let ok = n > 0 && GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as _), n, &mut n).is_ok();
+        let _ = CloseHandle(token);
+        if !ok {
+            return None;
+        }
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        sid_text(user.User.Sid.0 as *const u8)
+    }
+}
+/// A SID in memory: revision, sub-authority count, a 48-bit authority and
+/// that many 32-bit sub-authorities, little-endian.
+fn sid_text(sid: *const u8) -> Option<String> {
+    if sid.is_null() {
+        return None;
+    }
+    unsafe {
+        let (revision, count) = (*sid, *sid.add(1) as usize);
+        let authority = (0..6).fold(0u64, |a, i| a << 8 | *sid.add(2 + i) as u64);
+        let mut out = format!("S-{revision}-{authority}");
+        for i in 0..count {
+            let at = sid.add(8 + i * 4);
+            out += &format!("-{}", u32::from_le_bytes([*at, *at.add(1), *at.add(2), *at.add(3)]));
+        }
+        Some(out)
+    }
+}
+/// `%APPDATA%\...` and friends, expanded from the environment.
+fn expand(path: &str) -> String {
+    let mut out = String::new();
+    let mut rest = path;
+    while let Some(at) = rest.find('%') {
+        out += &rest[..at];
+        let Some(end) = rest[at + 1..].find('%') else { return path.into() };
+        let name = &rest[at + 1..at + 1 + end];
+        match std::env::var(name) {
+            Ok(v) => out += &v,
+            Err(_) => out += &rest[at..at + end + 2],
+        }
+        rest = &rest[at + end + 2..];
+    }
+    out + rest
+}
+
 pub fn user_name() -> String {
     use windows::Win32::Security::Authentication::Identity::*;
     unsafe {
@@ -392,6 +478,21 @@ mod tests {
     fn knows_the_language_of_windows() {
         let name = super::ui_language();
         assert!(name.len() >= 2 && name.is_ascii(), "{name}");
+    }
+    #[test]
+    fn expands_environment_paths() {
+        assert_eq!(super::expand(r"%SMOOTH_NO_SUCH_VAR%\a.jpg"), r"%SMOOTH_NO_SUCH_VAR%\a.jpg");
+        assert_eq!(super::expand(r"C:\plain\a.jpg"), r"C:\plain\a.jpg");
+    }
+    #[test]
+    fn reads_a_sid() {
+        // S-1-5-21-1-2-3-1001 in memory.
+        let mut b = vec![1u8, 5, 0, 0, 0, 0, 0, 5];
+        for v in [21u32, 1, 2, 3, 1001] {
+            b.extend(v.to_le_bytes());
+        }
+        assert_eq!(super::sid_text(b.as_ptr()).as_deref(), Some("S-1-5-21-1-2-3-1001"));
+        assert_eq!(super::sid_text(std::ptr::null()), None);
     }
     #[test]
     fn sums() {
