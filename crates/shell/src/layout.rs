@@ -158,6 +158,17 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// The app launcher: centred across the screen, standing just above the bar
+/// (just below it when the bar is at the top), never in the screen's middle.
+pub fn launcher(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
+    let inset = MARGIN + bar::pill_height(st) + gap;
+    let w = s.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
+    let h = s.1.min((ctx.h - inset - MARGIN).max(1.0));
+    let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - inset - h } else { inset };
+    rect(x, y, w, h)
+}
 /// Centred on the screen, a touch above the true middle, never off it.
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     let x = ((ctx.w - s.0) / 2.0).round().clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
@@ -295,16 +306,23 @@ mod tests {
         }
     }
     #[test]
-    fn the_app_launcher_stands_in_the_centre_of_the_screen() {
-        // Start (640 wide) and search (800 wide) share the same centred place.
+    fn the_app_launcher_stands_centred_just_above_the_bar() {
+        // Start (640 wide) and search (800 wide) share the same centred place,
+        // hard against the bar rather than in the middle of the screen.
         for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0)] {
-            let ctx = screen(w, h).0;
-            for size in [(640.0, 615.0), (800.0, 478.0)] {
-                let r = middle(ctx, size);
-                assert_eq!((r.w, r.h), size);
-                assert_eq!(r.cx(), w / 2.0, "centred horizontally: {r:?} on {w}x{h}");
-                assert!((r.cy() - (h / 2.0 - 12.0)).abs() <= 0.5, "centred vertically: {r:?} on {w}x{h}");
-                assert!(r.x >= MARGIN && r.right() <= w - MARGIN && r.y >= MARGIN && r.bottom() <= h - MARGIN);
+            for edge in [Edge::Bottom, Edge::Top] {
+                let (ctx, mut st) = screen(w, h);
+                st.cfg.bar.edge = edge;
+                st.cfg.bar.magnify = false;
+                for size in [(640.0, 615.0), (800.0, 478.0)] {
+                    let r = launcher(&st, ctx, size);
+                    assert_eq!(r.cx(), w / 2.0, "centred horizontally: {r:?} on {w}x{h}");
+                    assert!(r.x >= MARGIN && r.right() <= w - MARGIN && r.y >= MARGIN && r.bottom() <= h - MARGIN);
+                    match edge {
+                        Edge::Bottom => assert_eq!(r.bottom(), h - MARGIN - bar::pill_height(&st) - 10.0),
+                        Edge::Top => assert_eq!(r.y, MARGIN + bar::pill_height(&st) + 10.0),
+                    }
+                }
             }
         }
     }

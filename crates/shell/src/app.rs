@@ -1711,6 +1711,8 @@ impl App {
             }
             What::Clips => self.open_clips(),
             What::Home => {
+                // The calendar is never folded: the whole month, every time.
+                self.st.month = true;
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
             }

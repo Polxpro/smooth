@@ -240,10 +240,6 @@ impl App {
                 self.st.day = d;
                 self.dirty |= topic::VIEW;
             }
-            Act::Month => {
-                self.st.month ^= true;
-                self.dirty |= topic::VIEW;
-            }
             Act::EventDelete(i) => {
                 if i < self.st.own.len() {
                     self.st.own.remove(i);
