@@ -4,7 +4,7 @@ use crate::util::{process_path, take};
 use crate::Post;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::PROPERTYKEY;
@@ -44,6 +44,8 @@ pub enum Cmd {
     ToggleMute,
     Device(String),
     Session(String, f32),
+    /// Change one app's volume by hundredths, like `Step` for the master volume.
+    SessionStep(String, i32),
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
@@ -236,6 +238,8 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut open: Option<(IMMDevice, IAudioEndpointVolume, String)> = None;
         let mut last = Sound::default();
         let mut watch = false;
+        // After a wheel step over an app, keep reporting sessions briefly so the pill can show that app's level.
+        let mut report_until: Option<Instant> = None;
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
@@ -275,6 +279,14 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                             let _ = s.SetMute(false, std::ptr::null());
                         }
                     }
+                    Cmd::SessionStep(exe, n) => {
+                        for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2.eq_ignore_ascii_case(exe)) {
+                            let now = s.GetMasterVolume().unwrap_or(1.0);
+                            let x = (((now * 100.0).round() + *n as f32) / 100.0).clamp(0.0, 1.0);
+                            let _ = s.SetMasterVolume(x, std::ptr::null());
+                            let _ = s.SetMute(x <= 0.001, std::ptr::null());
+                        }
+                    }
                     Cmd::SessionMute(exe, m) => {
                         for (_, s, _) in controls(d).unwrap_or_default().iter().filter(|c| c.2 == *exe) {
                             let _ = s.SetMute(*m, std::ptr::null());
@@ -293,13 +305,14 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::Watch(w) => watch = *w,
+                Cmd::SessionStep(..) => report_until = Some(Instant::now() + Duration::from_millis(2000)),
                 _ => {}
             }
             let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
-                if watch {
+                if watch || report_until.is_some_and(|t| t > Instant::now()) {
                     now.sessions = sessions(d);
                 }
             }
@@ -309,7 +322,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
             }
             next = match kept.take() {
                 Some(c) => c,
-                None => match if watch { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
+                None => match if watch || report_until.is_some_and(|t| t > Instant::now()) { rx.recv_timeout(Duration::from_millis(900)) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } {
                     Ok(c) => c,
                     Err(RecvTimeoutError::Timeout) => Cmd::Refresh,
                     Err(_) => break,
@@ -321,6 +334,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     (_, Cmd::Refresh) => {}
                     (Cmd::Refresh, _) | (Cmd::Volume(_), Cmd::Volume(_)) => next = c,
                     (Cmd::Session(a, _), Cmd::Session(b, _)) if a == b => next = c,
+                    (Cmd::SessionStep(a, x), Cmd::SessionStep(b, y)) if a == b => next = Cmd::SessionStep(a.clone(), x + y),
                     (Cmd::Step(a), Cmd::Step(b)) => next = Cmd::Step(a + b),
                     _ => {
                         kept = Some(c);

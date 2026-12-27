@@ -705,10 +705,17 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
+            // Over an app, the pill shows that app's level and name instead of the master volume.
+            let app = st.volume_app.as_ref().and_then(|(name, exe)| st.sound.sessions.iter().find(|s| s.exe.eq_ignore_ascii_case(exe)).map(|s| (name.clone(), if s.muted { 0.0 } else { s.volume })));
+            let v = app.as_ref().map_or(if st.sound.muted { 0.0 } else { st.sound.volume }, |a| a.1);
             f.gap(16.0);
             f.icon(volume_glyph(st), 16.0, c.text);
             f.gap(12.0);
+            if let Some((name, _)) = &app {
+                let w = f.sh.measure(name, 13.0, 600, None).0.min(120.0).ceil() + 1.0;
+                f.add(w, |ui, r| ui.text(name, r, 13.0, 600, c.text));
+                f.gap(12.0);
+            }
             f.add(130.0, |ui, r| {
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);

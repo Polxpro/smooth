@@ -606,7 +606,15 @@ impl App {
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        // The wheel over an app on the bar turns that app's own volume, like the old taskbar mods.
+        if matches!(slot, Slot::Bar(Island::Apps)) {
+            if let Some(id) = place.and_then(|p| self.screens[n].spot(slot, p)).and_then(|(s, _)| match &s.act { Act::App(id) => Some(id.clone()), _ => None }) {
+                if self.app_volume(&id, delta) {
+                    return;
+                }
+            }
+        }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
             // Fine wheels send many small steps.
@@ -626,8 +634,29 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
+    /// Turn one app's volume by wheel notches; false when the app has no program to match a session to.
+    fn app_volume(&mut self, id: &str, delta: i32) -> bool {
+        let exe = self.st.wins.iter().find(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id) && !w.exe.is_empty()).map(|w| w.exe.clone())
+            .or_else(|| self.st.app(id).map(|a| a.target.clone()).filter(|t| !t.is_empty()))
+            .or_else(|| id.contains(":\\").then(|| id.to_string()));
+        let Some(exe) = exe else { return false };
+        self.turned += delta;
+        let steps = self.turned / 60;
+        if steps != 0 {
+            self.turned -= steps * 60;
+            let _ = self.to.audio.send(audio::Cmd::SessionStep(exe.clone(), steps));
+            for s in self.st.sound.sessions.iter_mut().filter(|s| s.exe.eq_ignore_ascii_case(&exe)) {
+                s.volume = (s.volume + steps as f32 / 100.0).clamp(0.0, 1.0);
+                s.muted = s.volume <= 0.001;
+            }
+        }
+        self.st.volume_app = Some((self.st.app_name(id), exe));
+        self.volume_shown();
+        true
+    }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
+        self.st.volume_app = None;
         let _ = self.to.audio.send(audio::Cmd::Step(steps));
         self.st.sound.volume = (self.st.sound.volume + steps as f32 / 100.0).clamp(0.0, 1.0);
         if steps > 0 {

@@ -396,6 +396,8 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// The app whose volume the pill is showing instead of the master volume: name and program path.
+    pub volume_app: Option<(String, String)>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -482,6 +484,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            volume_app: None,
             tray: vec![],
             weather: None,
             towns: vec![],
