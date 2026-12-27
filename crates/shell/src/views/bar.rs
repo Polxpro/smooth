@@ -66,16 +66,31 @@ pub fn app_volume_size(st: &State, sh: &Shared) -> (f32, f32) {
     pill_as(&mut f, st, Pill::Volume);
     (f.x.ceil(), PILL_H)
 }
+pub fn toast_size(st: &State, sh: &Shared) -> (f32, f32) {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: 62.0 };
+    pill_as(&mut f, st, Pill::Toast);
+    (f.x.ceil(), 62.0)
+}
+pub fn draw_toast(ui: &mut Ui) {
+    let (st, c, h) = (ui.st, ui.c, ui.p.area().h);
+    if let Some(t) = &st.toast {
+        let a = ui.p.area();
+        ui.spot(a, &format!("{}: {}. {}", t.note.app, t.note.title, t.note.body), a.h / 2.0, match &t.to {
+            To::Sender => Act::NoteOpen(t.note.id),
+            To::Thread(id) => Act::Agent(id.clone()),
+            To::Update => Act::Open(What::Update),
+        });
+    }
+    let sh = ui.p.shared();
+    pill_as(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, Pill::Toast);
+}
 pub fn draw_app_volume(ui: &mut Ui) {
     let (st, c, h) = (ui.st, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
     pill_as(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, Pill::Volume);
 }
-pub fn pill_height(st: &State) -> f32 {
-    match st.pill() {
-        Pill::Toast => 62.0,
-        _ => PILL_H,
-    }
+pub fn pill_height(_st: &State) -> f32 {
+    PILL_H
 }
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
@@ -122,17 +137,6 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
-            Pill::Toast => {
-                let t = st.toast.as_ref()?;
-                (
-                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
-                    match &t.to {
-                        To::Sender => Act::NoteOpen(t.note.id),
-                        To::Thread(id) => Act::Agent(id.clone()),
-                        To::Update => Act::Open(What::Update),
-                    },
-                )
-            }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
                 _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
@@ -376,7 +380,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             if i == Island::Clock {
                 let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-                chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+                chunk(f, tr("Calendar"), now, Act::Toggle(What::Calendar), &mut |f| {
                     f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                     f.gap(7.0);
                     f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);

@@ -124,6 +124,7 @@ pub struct Shown {
 /// The layers of a screen, from the top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
+    Toast,
     Volume,
     Menu,
     Sheet,
@@ -156,6 +157,7 @@ pub struct Overlay {
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
     volume: Option<Surface>,
+    toast: Option<Surface>,
     pop: Option<Surface>,
     sheet: Option<Surface>,
     menu: Option<Surface>,
@@ -225,6 +227,7 @@ impl Overlay {
             bar: vec![],
             carriers: vec![],
             volume: None,
+            toast: None,
             pop: None,
             sheet: None,
             menu: None,
@@ -338,8 +341,7 @@ impl Overlay {
                 });
             }
         }
-        // A notification alone is already where it belongs: top-centre, not in the row.
-        if self.alone && st.pill() != Pill::Toast {
+        if self.alone {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
             }
@@ -428,6 +430,26 @@ impl Overlay {
             }
             (None, None) => {}
         }
+        // A notification is its own glass top-centre: the pill in the row
+        // keeps showing the music and never morphs into it. Unlike the
+        // volume it takes clicks: open it, or dismiss it.
+        let want_toast = (matches!(self.side, Side::Here | Side::Pill) && st.toast_showing())
+            .then(|| layout::toast(self.ctx, views::size(st, &sh, self.ctx, &What::Toast)));
+        match (self.toast.as_mut(), want_toast) {
+            (Some(s), Some(r)) => s.update(&cx, &What::Toast, r, dirty, motion.follow())?,
+            (None, Some(r)) => {
+                let s = Surface::new(&cx, &self.style, size, &What::Toast, r, (0.5, 0.0))?;
+                self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                s.glass.pop_in((r.cx() * self.scale, r.y * self.scale), motion.popover())?;
+                self.toast = Some(s);
+            }
+            (Some(_), None) => {
+                let s = self.toast.take().unwrap();
+                s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                self.leaving.push((s, None));
+            }
+            (None, None) => {}
+        }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
         // What floats: at most one popover, one sheet, one menu, one tooltip.
@@ -438,6 +460,7 @@ impl Overlay {
             match &p.what {
                 // The app launcher is centred across the screen, just above the bar.
                 What::Start => layout::launcher(st, cx.ctx, s),
+                What::Calendar => layout::calendar_panel(st, cx.ctx, s),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
@@ -631,7 +654,7 @@ impl Overlay {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.toast, &self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect.h) * k) as i32));
         }
@@ -650,11 +673,6 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
-        // A notification floats top-centre, away from the bar: only its own glass takes
-        // clicks, never the strip down to the edge.
-        if i == Island::Pill && st.pill() == Pill::Toast {
-            return r;
-        }
         let corner = i == Island::ShowDesktop && r.right() > self.ctx.w - layout::MARGIN - 1.0;
         let r = if corner { rect(r.x, r.y, self.ctx.w - r.x, r.h) } else { r };
         match st.cfg.bar.edge {
@@ -676,6 +694,11 @@ impl Overlay {
                 out.push(Slot::Volume);
             }
         }
+        if let Some(s) = &mut self.toast {
+            if std::mem::take(&mut s.swapped) {
+                out.push(Slot::Toast);
+            }
+        }
         for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
@@ -690,6 +713,7 @@ impl Overlay {
     }
     pub fn surface(&self, s: Slot) -> Option<&Surface> {
         match s {
+            Slot::Toast => self.toast.as_ref(),
             Slot::Volume => self.volume.as_ref(),
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
@@ -701,6 +725,7 @@ impl Overlay {
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let surface = match s {
+            Slot::Toast => self.toast.as_mut(),
             Slot::Volume => self.volume.as_mut(),
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
@@ -711,7 +736,7 @@ impl Overlay {
     }
     /// What is at a point, from the top layer down.
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
+        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Toast];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
@@ -770,8 +795,6 @@ impl Overlay {
         let (first, last) = list.iter().map(|l| far(l.1.rect)).fold((f32::MAX, 0.0f32), |a, f| (a.0.min(f), a.1.max(f)));
         let mut longest = Duration::ZERO;
         for (i, s, c, on) in list {
-            // A notification comes from the top, wherever the bar itself lives.
-            let dy = if i == Island::Pill && st.pill() == Pill::Toast { -76.0 * self.scale } else { dy };
             let f = far(s.rect);
             // Gathered under the pointer, from where they spread out.
             let pull = if self.alone { 0.0 } else { ((x - s.rect.cx()) * 0.24).clamp(-150.0, 150.0) * self.scale };
@@ -843,7 +866,7 @@ impl Overlay {
     /// An island rises to meet the pointer.
     pub fn lift(&self, st: &State, i: Island, up: bool, motion: Motion) {
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
-        let dy = if i == Island::Pill && st.pill() == Pill::Toast || st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
+        let dy = if st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
         let _ = s.glass.lift(if up && !motion.reduced { dy.round() } else { 0.0 }, motion.follow());
     }
     /// Would something of this size show here, with the pointer there on the desktop?

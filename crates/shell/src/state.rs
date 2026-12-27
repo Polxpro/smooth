@@ -26,6 +26,10 @@ pub enum What {
     Island(Island),
     /// One app's volume, floating centred above the bar while its button is scrolled.
     AppVolume,
+    /// A notification, top-centre as its own glass: the pill keeps the music.
+    Toast,
+    /// Notifications, focus and the calendar, tall at the right like Windows 10.
+    Calendar,
     Home,
     Start,
     Code,
@@ -606,18 +610,19 @@ impl State {
         // the pill in the row keeps showing the music.
         self.volume_until.is_some_and(|t| t > Instant::now())
     }
+    pub fn toast_showing(&self) -> bool {
+        self.toast.as_ref().is_some_and(|t| t.until > Instant::now())
+    }
     pub fn pill(&self) -> Pill {
         self.pill_as()
     }
     fn pill_as(&self) -> Pill {
         let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if shot.is_some() && shot > toast {
-            // Of these two whichever came last.
+        // A notification never takes the pill over: it is its own glass
+        // top-centre, and the music (or whatever the pill shows) stays.
+        if shot.is_some() {
             Pill::Shot
-        } else if toast.is_some() {
-            Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if self.timer.is_some() {

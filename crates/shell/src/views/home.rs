@@ -332,7 +332,15 @@ pub fn body(ui: &mut Ui) {
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
             }
         }
-        Tab::Notes => {
+        Tab::Notes => notes_body(ui),
+    }
+}
+
+fn notes_body(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let h = row_height(Tab::Notes);
+    let mut a = ui.p.area();
+    {
             for n in &st.notes {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
@@ -347,8 +355,50 @@ pub fn body(ui: &mut Ui) {
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
-        }
     }
+}
+
+/// The clock's panel, tall at the right like Windows 10: notifications fill
+/// the top, focus under them, the whole calendar at the bottom.
+pub fn calendar_size(ctx: Ctx) -> (f32, f32) {
+    (400.0f32.min(ctx.w - 24.0), ctx.h - 24.0)
+}
+fn calendar_height(st: &State) -> f32 {
+    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0
+}
+pub fn draw_calendar(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let mut head = a.cut_top(50.0);
+    let time = st.clock(minutes(st.now));
+    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
+    ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
+    ui.text(tr("Notifications"), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    a.cut_top(12.0);
+    // Calendar pinned to the bottom, focus just above it; notifications
+    // take everything that is left and scroll.
+    let mut cal = a.cut_bottom(calendar_height(st));
+    a.cut_bottom(10.0);
+    let focus = a.cut_bottom(52.0);
+    a.cut_bottom(10.0);
+    if st.notes.is_empty() {
+        if st.notes_denied {
+            ui.empty(rect(a.x, a.y, a.w, 120.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
+            let b = rect(a.cx() - 80.0, a.y + 124.0, 160.0, 32.0);
+            ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
+        } else {
+            ui.empty(rect(a.x, a.y, a.w, 120.0), g::BELL, tr("No notifications"), tr("Enjoy the quiet"));
+        }
+    } else {
+        ui.out.body = Some((a, st.notes.len() as f32 * row_height(Tab::Notes) + 34.0));
+    }
+    timer(ui, focus);
+    cal.y += 6.0;
+    calendar(ui, cal);
+}
+pub fn body_calendar(ui: &mut Ui) {
+    notes_body(ui);
 }
 
 fn calendar(ui: &mut Ui, mut a: Rect) {

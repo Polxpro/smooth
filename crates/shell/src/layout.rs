@@ -20,10 +20,9 @@ pub const TOAST_TOP: f32 = 44.0;
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
-    // A notification leaves the row altogether: it appears top-centre, below the close button.
-    // A panel grown from the pill still opens from the bar, so then it stays in the row.
-    let toast = grown.is_none() && st.pill() == Pill::Toast;
-    let mut items: Vec<_> = order.iter().filter(|i| !(toast && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    // A notification is its own glass top-centre (see `toast`): the row,
+    // music pill included, never moves or morphs for it.
+    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -112,23 +111,36 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
-    let mut out: Vec<_> = placed.into_iter().map(place).collect();
-    if toast {
-        let (w, h) = bar::size(st, sh, *ctx, Island::Pill);
-        let w = w.min((ctx.w - MARGIN * 2.0).max(1.0));
-        let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
-        out.push((Island::Pill, rect(x, TOAST_TOP.min((ctx.h - h - MARGIN).max(MARGIN)), w, h)));
-    }
-    out
+    placed.into_iter().map(place).collect()
+}
+
+/// A notification: top-centre, below the close button, its own glass.
+pub fn toast(ctx: Ctx, size: (f32, f32)) -> Rect {
+    top_center(ctx, size)
+}
+fn top_center(ctx: Ctx, size: (f32, f32)) -> Rect {
+    let w = size.0.min((ctx.w - MARGIN * 2.0).max(1.0));
+    let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
+    rect(x, TOAST_TOP.min((ctx.h - size.1 - MARGIN).max(MARGIN)), w, size.1)
+}
+
+/// The calendar panel: tall at the right, top to bottom like Windows 10,
+/// clear of the bar at whichever edge it lives.
+pub fn calendar_panel(st: &State, ctx: Ctx, size: (f32, f32)) -> Rect {
+    let w = size.0.min((ctx.w - MARGIN * 2.0).max(1.0));
+    let (top, bottom) = if st.cfg.bar.edge == Edge::Bottom {
+        (MARGIN, ctx.h - MARGIN - bar::PILL_H - GAP)
+    } else {
+        (MARGIN + bar::PILL_H + GAP, ctx.h - MARGIN)
+    };
+    rect(ctx.w - MARGIN - w, top, w, (bottom - top).max(1.0))
 }
 
 /// Volume, master or one app's: top-centre, in the same place as notifications.
 /// It is its own piece of glass, so the pill in the row — music and its play
 /// button included — stays exactly where and what it was.
 pub fn app_volume(_st: &State, ctx: Ctx, size: (f32, f32)) -> Rect {
-    let w = size.0.min((ctx.w - MARGIN * 2.0).max(1.0));
-    let x = ((ctx.w - w) / 2.0).round().clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
-    rect(x, TOAST_TOP.min((ctx.h - size.1 - MARGIN).max(MARGIN)), w, size.1)
+    top_center(ctx, size)
 }
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
@@ -219,13 +231,13 @@ mod tests {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
         let note = smooth_platform::notify::Note { id: 1, app: "Chat".into(), aumid: String::new(), title: "Hello".into(), body: "Are you there?".into(), at: 0, face: None, link: None };
+        // The row is exactly as it was: the music pill never morphs or moves.
+        let before = islands(&st, &sh, &mut ctx, None);
         st.toast = Some(crate::state::Toast { note, until: std::time::Instant::now() + std::time::Duration::from_secs(6), to: crate::state::To::Sender });
-        let v = islands(&st, &sh, &mut ctx, None);
-        let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
-        assert_eq!(pill.y, TOAST_TOP);
-        assert!((pill.cx() - 960.0).abs() <= 0.5, "centred on the screen: {pill:?}");
-        // The rest of the bar stays on its own edge, without the pill in the row.
-        assert!(v.iter().filter(|i| i.0 != Island::Pill).all(|i| i.1.y > 900.0));
+        assert_eq!(islands(&st, &sh, &mut ctx, None), before);
+        let t = toast(ctx, bar::toast_size(&st, &sh));
+        assert_eq!(t.y, TOAST_TOP);
+        assert!((t.cx() - 960.0).abs() <= 0.5, "centred on the screen: {t:?}");
     }
 
     #[test]
