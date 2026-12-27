@@ -60,6 +60,13 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
+/// How wide the pill is when no volume change is showing: the place it keeps in the row
+/// while an app's volume floats above the bar, so no button moves under the pointer.
+pub fn pill_resting_width(st: &State, sh: &Shared) -> f32 {
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H };
+    pill_as(&mut f, st, st.pill_resting());
+    f.x.ceil()
+}
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
@@ -553,8 +560,11 @@ pub fn shot_place(st: &State) -> Option<Rect> {
 }
 
 fn pill(f: &mut Flow, st: &State) {
+    pill_as(f, st, st.pill())
+}
+fn pill_as(f: &mut Flow, st: &State, what: Pill) {
     let c = f.c;
-    match st.pill() {
+    match what {
         Pill::Idle => {
             f.gap(18.0);
             f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
